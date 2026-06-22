@@ -1,0 +1,8 @@
+.venv/
+checkpoints
+results
+__pycache__
+data
+obsolete
+.env
+wandb
