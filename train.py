@@ -12,7 +12,7 @@ from transformers import get_linear_schedule_with_warmup
 from SematicScholarDataset import SemanticScholarDataset
 from specter import Specter
 from loss import TripletLoss
-from config import TRAIN_SIZE, LR, GRAD_CLIP, WARMUP_FRAC, EPOCHS, BATCH_SIZE, ACCUMULATION_STEPS, VAL_SIZE, TEST_SIZE, SEED
+from config import TRAIN_SIZE, LR, GRAD_CLIP, WARMUP_FRAC, EPOCHS, BATCH_SIZE, ACCUMULATION_STEPS, VAL_SIZE, TEST_SIZE, SEED, CHECKPOINT_EVERY
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -27,6 +27,19 @@ def set_seed(seed):
     torch.cuda.manual_seed_all(seed)
 
 
+def save_checkpoint(model, optimizer, scheduler, scaler, epoch, step):
+    Path("checkpoints").mkdir(exist_ok=True)
+    path = f"checkpoints/step_{step}.ckpt"
+    torch.save({
+        "model": model.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "scheduler": scheduler.state_dict(),
+        "scaler": scaler.state_dict(),
+        "epoch": epoch,
+        "global_step": step,
+    }, path)
+    tqdm.write(f"saved checkpoint: {path}")
+
 
 def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch):
     global global_step
@@ -34,6 +47,7 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
     pbar = tqdm(data_loader, total=batches_per_epoch)
     losses = []
     optimizer.zero_grad()
+    last_ckpt = global_step // CHECKPOINT_EVERY
 
     def apply_gradients(group_size):
         scaler.unscale_(optimizer)
@@ -77,6 +91,10 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
         pbar.set_description(
             f"loss - {loss.item():.4f} avg - {sum(losses) / len(losses):.4f} lr - {scheduler.get_last_lr()[0]:.2e}"
         )
+
+        if global_step // CHECKPOINT_EVERY > last_ckpt:
+            last_ckpt = global_step // CHECKPOINT_EVERY
+            save_checkpoint(model, optimizer, scheduler, scaler, epoch, global_step)
 
     if accum_count > 0:
         apply_gradients(accum_count)
@@ -131,17 +149,20 @@ def test(model, test_dataloader, device, path):
 
 
 def run():
+    assert torch.cuda.is_available()
+    print(f"GPU: {torch.cuda.get_device_name(0)}")
+
     set_seed(SEED)
     generator = torch.Generator()
     generator.manual_seed(SEED)
 
-    train_dataset = SemanticScholarDataset(file_path="data/train_converted_sample.pkl", size=TRAIN_SIZE)
+    train_dataset = SemanticScholarDataset(file_path="data/train_converted.pkl", size=TRAIN_SIZE)
     train_dataloader = DataLoader(dataset=train_dataset, batch_size=BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
 
-    val_dataset = SemanticScholarDataset(file_path="data/val_converted_sample.pkl", size=VAL_SIZE)
+    val_dataset = SemanticScholarDataset(file_path="data/val_converted.pkl", size=VAL_SIZE)
     val_dataloader = DataLoader(dataset=val_dataset, batch_size=BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
 
-    test_dataset = SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh_sample.json", size=TEST_SIZE, setup="test")
+    test_dataset = SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test")
     test_dataloader = DataLoader(dataset=test_dataset, batch_size=1, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
 
     criterion = TripletLoss()
