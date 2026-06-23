@@ -1,5 +1,6 @@
 import os
 import json
+import argparse
 import random
 import wandb
 import numpy as np
@@ -39,6 +40,19 @@ def save_checkpoint(model, optimizer, scheduler, scaler, epoch, step):
         "global_step": step,
     }, path)
     tqdm.write(f"saved checkpoint: {path}")
+
+
+def load_checkpoint(path, model, optimizer, scheduler, scaler, device):
+    global global_step
+    ckpt = torch.load(path, map_location=device, weights_only=False)
+    model.load_state_dict(ckpt["model"])
+    optimizer.load_state_dict(ckpt["optimizer"])
+    scheduler.load_state_dict(ckpt["scheduler"])
+    scaler.load_state_dict(ckpt["scaler"])
+    global_step = ckpt["global_step"]
+    start_epoch = ckpt["epoch"]
+    print(f"resumed from {path} (epoch {start_epoch}, global_step {global_step})")
+    return start_epoch
 
 
 def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch):
@@ -149,6 +163,10 @@ def test(model, test_dataloader, device, path):
 
 
 def run():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resume", default=None, help="path to a checkpoint to resume from")
+    args = parser.parse_args()
+
     assert torch.cuda.is_available()
     print(f"GPU: {torch.cuda.get_device_name(0)}")
 
@@ -187,8 +205,13 @@ def run():
     warmup_steps = int(WARMUP_FRAC * total_steps)
     scheduler = get_linear_schedule_with_warmup(optimizer, warmup_steps, total_steps)
 
+    start_epoch = 0
+    if args.resume:
+        start_epoch = load_checkpoint(args.resume, model, optimizer, scheduler, scaler, device)
+
     wandb.init(
         project="specter",
+        mode="offline",
         config={
             "lr": LR,
             "epochs": EPOCHS,
@@ -202,7 +225,7 @@ def run():
         },
     )
 
-    for epoch in range(EPOCHS):
+    for epoch in range(start_epoch, EPOCHS):
         train(model, train_dataloader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch)
         val(model, val_dataloader, criterion, device, epoch)
     wandb.finish()
