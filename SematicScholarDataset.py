@@ -28,11 +28,16 @@ class SemanticScholarDataset(IterableDataset):
         else:
             with open(self.file_path, 'rb') as f:
                 unpickler = pickle.Unpickler(f)
+                n = 0
                 while True:
                     try:
-                        yield unpickler.load()
+                        obj = unpickler.load()
                     except EOFError:
                         break
+                    yield obj
+                    n += 1
+                    if n % 2000 == 0:
+                        unpickler = pickle.Unpickler(f)
 
     def _to_tensor(self, d):
         return {
