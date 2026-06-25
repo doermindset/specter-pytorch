@@ -37,6 +37,15 @@ def load_model(model_name):
             model.load_state_dict(checkpoint)
         return model
 
+    if model_name == "scicse":
+        model = SpecterBert()
+        checkpoint = torch.load(model.checkpoint_path, map_location="cpu")
+        if isinstance(checkpoint, dict) and "model" in checkpoint:
+            model.load_state_dict(checkpoint["model"])
+        else:
+            model.load_state_dict(checkpoint)
+        return model
+
     if model_name == "specter2":
         return Specter2()
 
@@ -61,6 +70,9 @@ def get_output_path(model_name):
 
     if model_name == "scincl":
         return "data/embeddings/scincl.jsonl"
+
+    if model_name == "scicse":
+        return "data/embeddings/scicse.jsonl"
 
     raise ValueError(f"Unknown model: {model_name}")
 
@@ -98,7 +110,7 @@ def generate_and_save_embeddings(model, test_dataloader, device, path):
 
 def run():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl"], required=False, default="specter2")
+    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl","scicse"], required=False, default="specter")
     parser.add_argument("--batch-size", type=int, default=16)
     args = parser.parse_args()
 
