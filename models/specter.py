@@ -4,6 +4,8 @@ from transformers import AutoModel
 class Specter(nn.Module):
     def __init__(self):
         super(Specter, self).__init__()
+        self.name = "specter"
+        self.checkpoint_path = "checkpoints/results.ckpt"
         self.model = AutoModel.from_pretrained("allenai/scibert_scivocab_uncased")
 
     def forward(self, input_ids, attention_mask):

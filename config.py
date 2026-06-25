@@ -1,11 +1,9 @@
-TRAIN_SIZE=684100
-VAL_SIZE=145375
-TEST_SIZE=48473
-LR=2e-5
-GRAD_CLIP = 1.0
-WARMUP_FRAC = 0.1
-EPOCHS=2
-BATCH_SIZE = 8
-ACCUMULATION_STEPS = 4
-SEED = 42
-CHECKPOINT_EVERY = 100000
+TEST_SIZE = 48473
+
+MODEL_TOKENIZERS = {
+    "scibert": "allenai/scibert_scivocab_uncased",
+    "specter": "allenai/scibert_scivocab_uncased",
+    "specter_bert": "bert-large-uncased",
+    "specter2": "allenai/specter2_base",
+    "scincl": "malteos/scincl",
+}
