@@ -103,7 +103,7 @@ def run():
     args = parser.parse_args()
 
     test_dataset = SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test", model=args.model)
-    test_dataloader = DataLoader(dataset=test_dataset, batch_size=args.batch_size, num_workers=1, shuffle=False, pin_memory=False)
+    test_dataloader = DataLoader(dataset=test_dataset, batch_size=args.batch_size, num_workers=4, shuffle=False, pin_memory=True)
 
     output_path = get_output_path(args.model)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
