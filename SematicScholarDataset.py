@@ -35,9 +35,7 @@ class SemanticScholarDataset(IterableDataset):
         if self.setup == "test":
             with open(self.file_path, 'r') as f:
                 data = json.load(f)
-            for idx, (id, paper) in enumerate(data.items()):
-                if idx == 1:
-                    break
+            for id, paper in data.items():
                 yield id, paper
         else:
             with open(self.file_path, 'rb') as f:
