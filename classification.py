@@ -119,14 +119,14 @@ def get_X_y_for_classification(embeddings, train_path, val_path, test_path):
 
 def run():
     data_paths = {
-        "train_mag": "data/mag/train.csv",
-        "val_mag": "data/mag/val.csv",
-        "test_mag": "data/mag/test.csv",
-        "train_mesh": "data/mesh/train.csv",
-        "val_mesh": "data/mesh/val.csv",
-        "test_mesh": "data/mesh/test.csv"
+        "train_mag": "data/scidocs/mag/train.csv",
+        "val_mag": "data/scidocs/mag/val.csv",
+        "test_mag": "data/scidocs/mag/test.csv",
+        "train_mesh": "data/scidocs/mesh/train.csv",
+        "val_mesh": "data/scidocs/mesh/val.csv",
+        "test_mesh": "data/scidocs/mesh/test.csv"
     }
-    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path="data/specter-embeddings/cls_exp.jsonl", n_jobs=12)
+    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path="data/embeddings_exp.jsonl", n_jobs=12)
     print(results)
 
 if __name__ == "__main__":
