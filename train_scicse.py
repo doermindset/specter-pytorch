@@ -139,10 +139,10 @@ def run():
     generator = torch.Generator()
     generator.manual_seed(cfg.SEED)
 
-    train_dataset = SciCSEDataset(file_path="data/train_converted.pkl")
+    train_dataset = SciCSEDataset(file_path="data/train_scicse.pkl")
     train_dataloader = DataLoader(dataset=train_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=True, pin_memory=True, generator=generator)
 
-    val_dataset = SciCSEDataset(file_path="data/val_converted.pkl")
+    val_dataset = SciCSEDataset(file_path="data/val_scicse.pkl")
     val_dataloader = DataLoader(dataset=val_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=True, pin_memory=True, generator=generator)
 
     temperature = cfg.TEMPERATURE
