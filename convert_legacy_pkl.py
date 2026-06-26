@@ -2,7 +2,7 @@ import argparse
 import pickle
 
 from transformers import AutoTokenizer
-from config import MODEL_TOKENIZERS
+from config.config import MODEL_TOKENIZERS
 
 TITLE_FIELDS = {"source_title", "pos_title", "neg_title"}
 

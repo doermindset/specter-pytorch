@@ -7,7 +7,7 @@ import torch
 from torch.utils.data import IterableDataset, get_worker_info
 from transformers import AutoTokenizer
 
-from config import MODEL_TOKENIZERS
+from config.config import MODEL_TOKENIZERS
 
 
 class SemanticScholarDataset(IterableDataset):

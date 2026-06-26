@@ -11,9 +11,9 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 from transformers import get_linear_schedule_with_warmup
 
-import config_scicse
+from config import config_scicse
 import wandb
-from SciCSEDataset import SciCSEDataset, scicse_collate_fn
+from SciCSEDataset import SciCSEDataset
 from loss import InfoNCELoss
 from models.scicse import SciCSE
 
@@ -60,26 +60,22 @@ def load_checkpoint(path, model, optimizer, scheduler, scaler, device):
     return start_epoch, start_batch
 
 
-def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch, cfg, start_batch=0):
+def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, epoch, cfg, start_batch=0):
     global global_step
 
     model.train()
     remaining_batches = itertools.islice(data_loader, start_batch, None)
-    pbar = tqdm(remaining_batches, total=batches_per_epoch, initial=start_batch)
+    pbar = tqdm(remaining_batches, total=len(data_loader), initial=start_batch)
     losses = []
     last_ckpt = global_step // cfg.CHECKPOINT_EVERY
 
     for batch_idx, batch in enumerate(pbar, start=start_batch):
-        inputs, negative_mask = batch
-        inputs = {key: value.to(device, non_blocking=True) for key, value in inputs.items()}
-        negative_mask = negative_mask.to(device, non_blocking=True)
-
+        inputs = {key: value.to(device, non_blocking=True) for key, value in batch.items()}
         optimizer.zero_grad()
-
         with torch.autocast(device_type=device, dtype=torch.float16, enabled=device == "cuda"):
             h1 = model(**inputs)
             h2 = model(**inputs)
-            loss = criterion(h1, h2, negative_mask)
+            loss = criterion(h1, h2)
 
         scaler.scale(loss).backward()
         scaler.unscale_(optimizer)
@@ -94,7 +90,7 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
             scheduler.step()
 
         losses.append(loss.item())
-        global_step += inputs["input_ids"].size(0) // 3
+        global_step += inputs["input_ids"].size(0)
 
         wandb.log({
             "train/avg_loss": sum(losses) / len(losses),
@@ -108,40 +104,23 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
 
         if global_step // cfg.CHECKPOINT_EVERY > last_ckpt:
             last_ckpt = global_step // cfg.CHECKPOINT_EVERY
-            save_checkpoint(
-                model,
-                optimizer,
-                scheduler,
-                scaler,
-                epoch,
-                batch_idx + 1,
-                global_step,
-            )
+            save_checkpoint(model, optimizer, scheduler, scaler, epoch, batch_idx + 1, global_step)
 
 
-def val(model, val_dataloader, criterion, device, epoch, cfg):
+def val(model, val_dataloader, criterion, device, epoch):
     global global_step
-
     model.train()
-    pbar = tqdm(val_dataloader, total=cfg.VAL_SIZE // cfg.BATCH_SIZE)
+    pbar = tqdm(val_dataloader, total=len(val_dataloader))
     losses = []
-
     with torch.no_grad():
         for batch in pbar:
-            inputs, negative_mask = batch
-            inputs = {key: value.to(device, non_blocking=True) for key, value in inputs.items()}
-            negative_mask = negative_mask.to(device, non_blocking=True)
-
+            inputs = {key: value.to(device, non_blocking=True) for key, value in batch.items()}
             with torch.autocast(device_type=device, dtype=torch.float16, enabled=device == "cuda"):
                 h1 = model(**inputs)
                 h2 = model(**inputs)
-                loss = criterion(h1, h2, negative_mask)
-
+                loss = criterion(h1, h2)
             losses.append(loss.item())
-
-            pbar.set_description(
-                f"val loss - {loss.item():.4f} val avg loss - {sum(losses) / len(losses):.4f}"
-            )
+            pbar.set_description(f"val loss - {loss.item():.4f} val avg loss - {sum(losses) / len(losses):.4f}")
 
     wandb.log({
         "val/avg_loss": sum(losses) / len(losses),
@@ -160,11 +139,11 @@ def run():
     generator = torch.Generator()
     generator.manual_seed(cfg.SEED)
 
-    train_dataset = SciCSEDataset(file_path="data/train_converted.pkl", size=cfg.TRAIN_SIZE)
-    train_dataloader = DataLoader(dataset=train_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator, collate_fn=scicse_collate_fn)
+    train_dataset = SciCSEDataset(file_path="data/train_converted.pkl")
+    train_dataloader = DataLoader(dataset=train_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=True, pin_memory=True, generator=generator)
 
-    val_dataset = SciCSEDataset(file_path="data/val_converted.pkl", size=cfg.VAL_SIZE)
-    val_dataloader = DataLoader(dataset=val_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator, collate_fn=scicse_collate_fn)
+    val_dataset = SciCSEDataset(file_path="data/val_converted.pkl")
+    val_dataloader = DataLoader(dataset=val_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=True, pin_memory=True, generator=generator)
 
     temperature = cfg.TEMPERATURE
     criterion = InfoNCELoss(temperature=temperature)
@@ -186,22 +165,14 @@ def run():
     optimizer = AdamW(optimizer_grouped_parameters, lr=cfg.LR, eps=1e-8)
     scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
 
-    batches_per_epoch = cfg.TRAIN_SIZE // cfg.BATCH_SIZE
-    total_steps = batches_per_epoch * cfg.EPOCHS
+    total_steps = len(train_dataloader) * cfg.EPOCHS
     warmup_steps = int(cfg.WARMUP_FRAC * total_steps)
     scheduler = get_linear_schedule_with_warmup(optimizer, warmup_steps, total_steps)
 
     start_epoch = 0
     start_batch = 0
     if args.resume:
-        start_epoch, start_batch = load_checkpoint(
-            args.resume,
-            model,
-            optimizer,
-            scheduler,
-            scaler,
-            device,
-        )
+        start_epoch, start_batch = load_checkpoint(args.resume, model, optimizer, scheduler, scaler, device)
 
     wandb.init(
         project=cfg.WANDB_PROJECT,
@@ -211,7 +182,6 @@ def run():
             "lr": cfg.LR,
             "epochs": cfg.EPOCHS,
             "batch_size": cfg.BATCH_SIZE,
-            "effective_batch": cfg.BATCH_SIZE * 3,
             "grad_clip": cfg.GRAD_CLIP,
             "warmup_frac": cfg.WARMUP_FRAC,
             "total_steps": total_steps,
@@ -220,9 +190,9 @@ def run():
     )
 
     for epoch in range(start_epoch, cfg.EPOCHS):
-        train(model, train_dataloader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch, cfg, start_batch=start_batch if epoch == start_epoch else 0)
+        train(model, train_dataloader, optimizer, scheduler, criterion, scaler, device, epoch, cfg, start_batch=start_batch if epoch == start_epoch else 0)
         start_batch = 0
-        val(model, val_dataloader, criterion, device, epoch, cfg)
+        val(model, val_dataloader, criterion, device, epoch)
     wandb.finish()
 
     Path("checkpoints").mkdir(exist_ok=True)

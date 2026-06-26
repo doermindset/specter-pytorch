@@ -7,8 +7,9 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from SematicScholarDataset import SemanticScholarDataset
-from config import TEST_SIZE
+from config.config import TEST_SIZE
 from models.scibert import SciBert
+from models.scicse import SciCSE
 from models.scincl import SciNCL
 from models.specter import Specter
 from models.specter2 import Specter2
@@ -38,7 +39,7 @@ def load_model(model_name):
         return model
 
     if model_name == "scicse":
-        model = SpecterBert()
+        model = SciCSE()
         checkpoint = torch.load(model.checkpoint_path, map_location="cpu")
         if isinstance(checkpoint, dict) and "model" in checkpoint:
             model.load_state_dict(checkpoint["model"])
@@ -79,7 +80,7 @@ def get_output_path(model_name):
 
 def generate_and_save_embeddings(model, test_dataloader, device, path):
     model.eval()
-    pbar = tqdm(test_dataloader, total=test_dataloader.dataset.size)
+    pbar = tqdm(test_dataloader, total=len(test_dataloader))
     embeddings_list = []
 
     for batch in pbar:
@@ -97,8 +98,7 @@ def generate_and_save_embeddings(model, test_dataloader, device, path):
         if len(embeddings_list) > 1000:
             with open(path, 'a') as f:
                 for item in embeddings_list:
-                    f.write(json.dumps({"paper_id": item["paper_id"],
-                                        "embedding": item["embedding"].tolist()}) + "\n")
+                    f.write(json.dumps({"paper_id": item["paper_id"], "embedding": item["embedding"].tolist()}) + "\n")
             embeddings_list = []
 
     if embeddings_list:

@@ -14,8 +14,7 @@ from models.specter import Specter
 from models.specter_bert import SpecterBert
 from loss import TripletLoss
 
-import config_specter
-import config_specter_bert
+from config import config_specter, config_specter_bert
 
 from dotenv import load_dotenv
 load_dotenv()

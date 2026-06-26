@@ -39,36 +39,14 @@ class TripletLoss(nn.Module):
 
 class InfoNCELoss(nn.Module):
     def __init__(self, temperature=0.05):
-        super(InfoNCELoss, self).__init__()
+        super().__init__()
         self.temperature = temperature
 
-    def forward(self, h1, h2, negative_mask=None):
-        """
-        Args:
-            h1 (torch.Tensor): First dropout view embeddings, shape (N, hidden_dim).
-            h2 (torch.Tensor): Second dropout view embeddings of the same inputs,
-                shape (N, hidden_dim). h1[i] and h2[i] are positives.
-            negative_mask (torch.Tensor, optional): Boolean mask of shape (N, N).
-                True keeps a pair in the denominator; False removes pairs that should
-                not be negatives, such as the same paper or known positive papers.
-                The diagonal is always kept as the positive pair.
-        """
+    def forward(self, h1, h2):
         h1 = F.normalize(h1, p=2, dim=-1)
         h2 = F.normalize(h2, p=2, dim=-1)
 
         sim_matrix = torch.matmul(h1, h2.T) / self.temperature
-
         labels = torch.arange(h1.size(0), device=h1.device)
-
-        if negative_mask is not None:
-            allowed_mask = negative_mask.to(device=sim_matrix.device, dtype=torch.bool).clone()
-            allowed_mask.fill_diagonal_(True)
-
-            sim_matrix = sim_matrix.masked_fill(
-                ~allowed_mask,
-                torch.finfo(sim_matrix.dtype).min,
-            )
-
         loss = F.cross_entropy(sim_matrix, labels)
-
         return loss
