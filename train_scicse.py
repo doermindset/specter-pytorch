@@ -1,64 +1,22 @@
 import argparse
 import itertools
-import random
-from pathlib import Path
 
-import numpy as np
 import torch
 from dotenv import load_dotenv
-from torch.optim import AdamW
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from transformers import get_linear_schedule_with_warmup
 
-from config import config_scicse
 import wandb
 from SciCSEDataset import SciCSEDataset
+from config import config_scicse
 from loss import InfoNCELoss
 from models.scicse import SciCSE
+from utils.training_utils import save_checkpoint, make_generator, set_seed, build_optimizer, build_scaler, \
+    load_checkpoint, build_scheduler
 
 load_dotenv()
 
 global_step = 0
-
-def set_seed(seed):
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
-
-
-def save_checkpoint(model, optimizer, scheduler, scaler, epoch, next_batch, step):
-    Path("checkpoints").mkdir(exist_ok=True)
-    path = f"checkpoints/{model.name}_step_{step}.ckpt"
-    torch.save({
-        "model": model.state_dict(),
-        "optimizer": optimizer.state_dict(),
-        "scheduler": scheduler.state_dict(),
-        "scaler": scaler.state_dict(),
-        "epoch": epoch,
-        "next_batch": next_batch,
-        "global_step": step,
-    }, path)
-    tqdm.write(f"saved checkpoint: {path}")
-
-
-def load_checkpoint(path, model, optimizer, scheduler, scaler, device):
-    global global_step
-    ckpt = torch.load(path, map_location=device, weights_only=False)
-    model.load_state_dict(ckpt["model"])
-    optimizer.load_state_dict(ckpt["optimizer"])
-    scheduler.load_state_dict(ckpt["scheduler"])
-    scaler.load_state_dict(ckpt["scaler"])
-    global_step = ckpt["global_step"]
-    start_epoch = ckpt["epoch"]
-    start_batch = ckpt.get("next_batch", 0)
-    print(
-        f"resumed from {path} "
-        f"(epoch {start_epoch}, next batch {start_batch}, global_step {global_step})"
-    )
-    return start_epoch, start_batch
-
 
 def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, epoch, cfg, start_batch=0):
     global global_step
@@ -104,7 +62,7 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
 
         if global_step // cfg.CHECKPOINT_EVERY > last_ckpt:
             last_ckpt = global_step // cfg.CHECKPOINT_EVERY
-            save_checkpoint(model, optimizer, scheduler, scaler, epoch, batch_idx + 1, global_step)
+            save_checkpoint(model=model, optimizer=optimizer, scheduler=scheduler, scaler=scaler, epoch=epoch, step=global_step, next_batch=batch_idx + 1)
 
 
 def val(model, val_dataloader, criterion, device, epoch):
@@ -129,6 +87,8 @@ def val(model, val_dataloader, criterion, device, epoch):
 
 
 def run():
+    global global_step
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", default=None, help="path to a checkpoint to resume from")
     args = parser.parse_args()
@@ -136,8 +96,7 @@ def run():
     cfg = config_scicse
 
     set_seed(cfg.SEED)
-    generator = torch.Generator()
-    generator.manual_seed(cfg.SEED)
+    generator = make_generator(cfg.SEED)
 
     train_dataset = SciCSEDataset(file_path="data/train_scicse.pkl")
     train_dataloader = DataLoader(dataset=train_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=True, pin_memory=True, generator=generator)
@@ -150,29 +109,16 @@ def run():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = SciCSE().to(device)
 
-    no_decay = ["bias", "LayerNorm.weight"]
-    optimizer_grouped_parameters = [
-        {
-            "params": [p for n, p in model.named_parameters() if not any(nd in n for nd in no_decay)],
-            "weight_decay": 0.01,
-        },
-        {
-            "params": [p for n, p in model.named_parameters() if any(nd in n for nd in no_decay)],
-            "weight_decay": 0.0,
-        },
-    ]
-
-    optimizer = AdamW(optimizer_grouped_parameters, lr=cfg.LR, eps=1e-8)
-    scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
+    optimizer = build_optimizer(model, lr=cfg.LR)
+    scaler = build_scaler(device)
 
     total_steps = len(train_dataloader) * cfg.EPOCHS
-    warmup_steps = int(cfg.WARMUP_FRAC * total_steps)
-    scheduler = get_linear_schedule_with_warmup(optimizer, warmup_steps, total_steps)
+    scheduler = build_scheduler(optimizer, total_steps, cfg.WARMUP_FRAC)
 
     start_epoch = 0
     start_batch = 0
     if args.resume:
-        start_epoch, start_batch = load_checkpoint(args.resume, model, optimizer, scheduler, scaler, device)
+        start_epoch, start_batch, global_step = load_checkpoint(args.resume, model, optimizer, scheduler, scaler, device)
 
     wandb.init(
         project=cfg.WANDB_PROJECT,
@@ -195,8 +141,7 @@ def run():
         val(model, val_dataloader, criterion, device, epoch)
     wandb.finish()
 
-    Path("checkpoints").mkdir(exist_ok=True)
-    torch.save(model.state_dict(), model.checkpoint_path)
+    save_checkpoint(model=model, final=True)
 
 
 if __name__ == "__main__":

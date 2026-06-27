@@ -5,6 +5,7 @@ from transformers import AutoModel
 class SciNCL(nn.Module):
     def __init__(self):
         super(SciNCL, self).__init__()
+        self.name = "scincl"
         self.model = AutoModel.from_pretrained("malteos/scincl")
 
     def forward(self, input_ids, attention_mask):

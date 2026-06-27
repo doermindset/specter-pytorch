@@ -57,8 +57,8 @@ def load_model(model_name):
     raise ValueError(f"Unknown model: {model_name}")
 
 def get_test_dataset(model_name):
-    if model_name == "scincl":
-        return SciCSEDataset(file_path="data/embeddings/scincl.jsonl", setup="test")
+    if model_name == "scicse":
+        return SciCSEDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", setup="test")
 
     return SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test", model=model_name)
 
@@ -83,15 +83,9 @@ def get_output_path(model_name):
 
     raise ValueError(f"Unknown model: {model_name}")
 
-def get_progress_bar(model_name, dataloader):
-    if model_name == "scicse":
-        return tqdm(dataloader, total=len(dataloader))
-
-    return tqdm(dataloader, total=dataloader.dataset.size)
-
-def generate_and_save_embeddings(model, test_dataloader, device, path):
+def generate_and_save_embeddings(model, test_dataloader, device, path, number_batches):
     model.eval()
-    pbar = get_progress_bar(model.name, test_dataloader)
+    pbar = tqdm(test_dataloader, total=number_batches)
     embeddings_list = []
     for batch in pbar:
         inputs, paper_ids = batch[0], batch[1]
@@ -120,7 +114,7 @@ def generate_and_save_embeddings(model, test_dataloader, device, path):
 
 def run():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl","scicse"], required=False, default="specter")
+    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl","scicse"], default="specter")
     parser.add_argument("--batch-size", type=int, default=16)
     args = parser.parse_args()
 
@@ -137,7 +131,9 @@ def run():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = model.to(device)
 
-    generate_and_save_embeddings(model, test_dataloader, device, output_path)
+    number_batches = test_dataloader.dataset.size//args.batch_size if args.model != "scicse" else len(test_dataloader)
+
+    generate_and_save_embeddings(model, test_dataloader, device, output_path, number_batches)
 
     print(f"Saved embeddings to {output_path}")
 
