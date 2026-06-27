@@ -6,6 +6,7 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from SciCSEDataset import SciCSEDataset
 from SematicScholarDataset import SemanticScholarDataset
 from config.config import TEST_SIZE
 from models.scibert import SciBert
@@ -55,6 +56,11 @@ def load_model(model_name):
 
     raise ValueError(f"Unknown model: {model_name}")
 
+def get_test_dataset(model_name):
+    if model_name == "scincl":
+        return SciCSEDataset(file_path="data/embeddings/scincl.jsonl", setup="test")
+
+    return SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test", model=model_name)
 
 def get_output_path(model_name):
     if model_name == "scibert":
@@ -77,12 +83,16 @@ def get_output_path(model_name):
 
     raise ValueError(f"Unknown model: {model_name}")
 
+def get_progress_bar(model_name, dataloader):
+    if model_name == "scicse":
+        return tqdm(dataloader, total=len(dataloader))
+
+    return tqdm(dataloader, total=dataloader.dataset.size)
 
 def generate_and_save_embeddings(model, test_dataloader, device, path):
     model.eval()
-    pbar = tqdm(test_dataloader, total=len(test_dataloader))
+    pbar = get_progress_bar(model.name, test_dataloader)
     embeddings_list = []
-
     for batch in pbar:
         inputs, paper_ids = batch[0], batch[1]
         inputs = {k: v.to(device) for k, v in inputs.items()}
@@ -114,9 +124,8 @@ def run():
     parser.add_argument("--batch-size", type=int, default=16)
     args = parser.parse_args()
 
-    test_dataset = SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test", model=args.model)
+    test_dataset = get_test_dataset(args.model)
     test_dataloader = DataLoader(dataset=test_dataset, batch_size=args.batch_size, num_workers=4, shuffle=False, pin_memory=True)
-
     output_path = get_output_path(args.model)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
