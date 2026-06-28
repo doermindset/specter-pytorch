@@ -174,3 +174,19 @@ python eval/save_embeddings.py \
 ```bash
 python eval/classification.py --embeddings-path data/embeddings/specter.jsonl --n-jobs 12
 ```
+
+### Classification experiment results
+
+The table below reports macro-F1 scores on the SciDocs MAG and MeSH classification tasks.
+
+| Model | Parameters | MAG F1 | MeSH F1 | Average F1 |
+|---|---:|---:|---:|---:|
+| [SciNCL](https://huggingface.co/malteos/scincl) | ≈110M | 81.11 | **88.96** | **85.04** |
+| [SPECTER2](https://huggingface.co/allenai/specter2) ([base](https://huggingface.co/allenai/specter2_base) + adapter) | ≈111M | 81.36 | 88.66 | 85.01 |
+| [SciBERT](https://huggingface.co/allenai/scibert_scivocab_uncased) | ≈110M | 79.54 | 79.85 | 79.70 |
+| **Models trained by us** |  |  |  |  |
+| SPECTER | ≈110M | 80.51 | 88.28 | **84.40** |
+| SPECTER dropout L2 | ≈110M | 80.66 | 87.32 | 83.99 |
+| SPECTER dropout cosine | ≈110M | 79.46 | 86.55 | 83.01 |
+| SPECTER-BERT | ≈335M | **81.65** | 82.33 | 81.99 |
+| SciCSE | ≈110M | 81.06 | 82.72 | 81.89 |

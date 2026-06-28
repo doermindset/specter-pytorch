@@ -128,7 +128,7 @@ def get_X_y_for_classification(embeddings, train_path, val_path, test_path):
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument("--embeddings-path", default="data/embeddings/specter.jsonl")
-    parser.add_argument("--n-jobs", type=int, default=12)
+    parser.add_argument("--njobs", type=int, default=12)
     args = parser.parse_args()
 
     data_paths = {
@@ -139,7 +139,7 @@ def run():
         "val_mesh": "data/scidocs/mesh/val.csv",
         "test_mesh": "data/scidocs/mesh/test.csv"
     }
-    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path=args.embeddings_path, n_jobs=args.n_jobs)
+    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path=args.embeddings_path, n_jobs=args.njobs)
     print(results)
 
 if __name__ == "__main__":

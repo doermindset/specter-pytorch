@@ -65,7 +65,8 @@ def load_model(model_name, checkpoint_path):
 def get_test_dataset(model_name):
     if model_name == "scicse":
         return SciCSEDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", setup="test")
-
+    if model_name.startswith("specter_dropout_"):
+        model_name = "specter"
     return SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test",
                                   model=model_name)
 
