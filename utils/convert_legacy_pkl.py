@@ -50,7 +50,6 @@ class StubUnpickler(pickle.Unpickler):
         return super().find_class(module, name)
 
 
-# --- field extraction -----------------------------------------------------------
 def _token_texts(field):
     """Return the list of word-token strings stored in a TextField stub."""
     toks = field.__dict__.get("tokens", []) if hasattr(field, "__dict__") else []
@@ -74,7 +73,6 @@ def _metadata_value(field):
     return field.__dict__.get("metadata") if hasattr(field, "__dict__") else None
 
 
-# --- conversion -----------------------------------------------------------------
 TITLE_ORDER = ("source_title", "pos_title", "neg_title")
 BATCH = 2000  # instances per batched-tokenize / clear_memo flush
 
@@ -96,9 +94,6 @@ def parse_instance(inst):
 
 
 def flush_buffer(buffer, tokenizer, pickler):
-    """Tokenize every buffered instance in ONE batched call, then dump them.
-    A fast tokenizer parallelizes the batch across CPU cores -- far faster than
-    the old per-field calls."""
     titles, abstracts = [], []
     for pairs, _ in buffer:
         for key in TITLE_ORDER:

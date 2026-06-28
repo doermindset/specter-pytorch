@@ -8,7 +8,7 @@ from sklearn.cluster import DBSCAN
 from sklearn.metrics import homogeneity_score, completeness_score, v_measure_score
 from sklearn.neighbors import NearestNeighbors
 
-from tsne import load_embeddings, sample_embeddings, run_tsne_gpu
+from eval.tsne import load_embeddings, sample_embeddings, run_tsne_gpu
 from config.tsne import MODEL_PATHS, DEFAULT_TSNE_CONFIG
 from config.dbscan import DBSCAN_EPS_QUANTILES, DBSCAN_MIN_SAMPLES_VALUES, DBSCAN_OUTPUT_DIR
 

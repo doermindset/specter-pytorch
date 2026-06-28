@@ -34,14 +34,12 @@ fi
 
 if [ ! -s data/train_converted.pkl ]; then
   echo "Converting legacy train dataset to tokenized dictionaries"
-  python3 convert_legacy_pkl.py --input data/train.pkl --output data/train_converted.pkl
-  rm data/train.pkl
+  python3 -m utils.convert_legacy_pkl --input data/train.pkl --output data/train_converted.pkl
 fi
 
 if [ ! -s data/val_converted.pkl ]; then
   echo "Converting legacy val dataset to tokenized dictionaries"
-  python3 convert_legacy_pkl.py --input data/val.pkl --output data/val_converted.pkl
-  rm data/val.pkl
+  python3 -m utils.convert_legacy_pkl --input data/val.pkl --output data/val_converted.pkl
 fi
 
 if [ ! -d data/scidocs ] || [ -z "$(find data/scidocs -mindepth 1 -print -quit)" ]; then
@@ -57,9 +55,9 @@ find data/scidocs -mindepth 1 -maxdepth 1 \
   ! -name paper_metadata_mag_mesh.json \
   -exec rm -rf {} +
 
-if [ ! -s data/train_converted_sample.pkl ] || [ ! -s data/train_converted_sample.pkl ] || [ ! -s data/scidocs/paper_metadata_mag_mesh_sample.json ]; then
+if [ ! -s data/train_converted_sample.pkl ] || [ ! -s data/val_converted_sample.pkl ] || [ ! -s data/scidocs/paper_metadata_mag_mesh_sample.json ]; then
   echo "Creating sample dataset"
-  python3 make_sample_data.py
+  python3 utils/make_sample_data.py
 fi
 
 echo "Setup completed"

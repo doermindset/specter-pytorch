@@ -1,3 +1,4 @@
+# code copied and adapted from Scidocs repo https://github.com/allenai/scidocs/blob/master/scidocs/classification.py
 import json
 import pandas as pd
 import numpy as np
@@ -9,7 +10,6 @@ from sklearn.svm import LinearSVC
 
 
 np.random.seed(1)
-
 
 def load_embeddings_from_jsonl(embeddings_path):
     """Load embeddings from a jsonl file.
@@ -126,7 +126,7 @@ def run():
         "val_mesh": "data/scidocs/mesh/val.csv",
         "test_mesh": "data/scidocs/mesh/test.csv"
     }
-    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path="data/embeddings_exp.jsonl", n_jobs=12)
+    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path="data/embeddings/specter.jsonl", n_jobs=12)
     print(results)
 
 if __name__ == "__main__":

@@ -6,8 +6,8 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from SciCSEDataset import SciCSEDataset
-from SematicScholarDataset import SemanticScholarDataset
+from datasets.sci_cse_dataset import SciCSEDataset
+from datasets.semantic_scholar_dataset import SemanticScholarDataset
 from config.config import TEST_SIZE
 from models.scibert import SciBert
 from models.scicse import SciCSE
@@ -96,8 +96,7 @@ def generate_and_save_embeddings(model, test_dataloader, device, path, number_ba
 
 def run():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl", "scicse"],
-                        default="specter")
+    parser.add_argument("--model", default="specter")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--output-file", type=str, required=True)
     parser.add_argument("--checkpoint-path", type=str, default="checkpoints/results.ckpt")

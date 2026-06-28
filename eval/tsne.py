@@ -201,8 +201,7 @@ def run():
 
     tsne_embeddings = run_tsne_gpu(embeddings=embeddings, config=tsne_config, seed=args.seed, verbose=args.verbose)
 
-    save_outputs(output_dir=output_dir, model_name=model_name, paper_ids=paper_ids, tsne_embeddings=tsne_embeddings,
-                 labels=labels, class_names=class_names, config=tsne_config)
+    save_outputs(output_dir=output_dir, model_name=model_name, tsne_embeddings=tsne_embeddings)
 
     plot_tsne(tsne_embeddings=tsne_embeddings, class_names=class_names, title=f"{model_name.upper()} t-SNE",
               output_path=output_dir / f"{model_name}_tsne.png")
