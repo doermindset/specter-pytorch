@@ -83,6 +83,9 @@ data/scidocs/paper_metadata_mag_mesh.json
 
 ## Training
 
+
+Train loss, validation loss, and learning rate curves for our experiments are available [here](https://api.wandb.ai/links/cvdl-3/1gu29h59).
+
 ### SPECTER
 
 ```bash
