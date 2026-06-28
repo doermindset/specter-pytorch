@@ -1,22 +1,34 @@
 import itertools
 import json
 import pickle
-import torch
 from pathlib import Path
+
+import torch
 from torch.utils.data import IterableDataset, get_worker_info
 from transformers import AutoTokenizer
+
+from config.config import MODEL_TOKENIZERS
 
 
 class SemanticScholarDataset(IterableDataset):
 
-    def __init__(self, file_path: Path, size: int, block_size: int = 100, setup: str = "train") -> None:
+    def __init__(self, file_path: Path, size: int, block_size: int = 100, setup: str = "train",
+                 model: str = "specter") -> None:
         self.file_path = file_path
         self.size = size
         self.block_size = block_size
         self.setup = setup
+        self.model_name = model
         if setup == "test":
-            self.tokenizer = AutoTokenizer.from_pretrained("allenai/scibert_scivocab_uncased")
-            with open(file_path, 'r') as f:
+            if model not in MODEL_TOKENIZERS:
+                raise ValueError(
+                    f"Unknown model_name: {model}. "
+                    f"Available models: {list(MODEL_TOKENIZERS.keys())}"
+                )
+
+            self.tokenizer = AutoTokenizer.from_pretrained(MODEL_TOKENIZERS[model])
+
+            with open(file_path, "r") as f:
                 self.size = len(json.load(f))
 
     def _stream(self):

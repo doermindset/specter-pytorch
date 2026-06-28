@@ -1,82 +1,44 @@
-import os
-import json
 import argparse
-import random
-import wandb
-import numpy as np
+
 import torch
-from torch.optim import AdamW
+from dotenv import load_dotenv
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from pathlib import Path
 from transformers import get_linear_schedule_with_warmup
-from SematicScholarDataset import SemanticScholarDataset
-from specter import Specter
-from loss import TripletLoss
-from config import TRAIN_SIZE, LR, GRAD_CLIP, WARMUP_FRAC, EPOCHS, BATCH_SIZE, ACCUMULATION_STEPS, VAL_SIZE, TEST_SIZE, SEED, CHECKPOINT_EVERY
 
-from dotenv import load_dotenv
+import wandb
+from SematicScholarDataset import SemanticScholarDataset
+from config import config_specter, config_specter_bert
+from loss import TripletLoss
+from models.specter import Specter
+from models.specter_bert import SpecterBert
+from utils.training_utils import save_checkpoint, set_seed, load_checkpoint, build_optimizer, make_generator, apply_gradients
+
 load_dotenv()
 
 global_step = 0
 
+def get_config(model_name):
+    if model_name == "specter":
+        return config_specter
+    if model_name == "specter_bert":
+        return config_specter_bert
+    raise ValueError(f"Unknown model: {model_name}")
 
-def set_seed(seed):
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
+def get_model(model_name):
+    if model_name == "specter":
+        return Specter()
+    if model_name == "specter_bert":
+        return SpecterBert()
+    raise ValueError(f"Unknown model: {model_name}")
 
-
-def save_checkpoint(model, optimizer, scheduler, scaler, epoch, step):
-    Path("checkpoints").mkdir(exist_ok=True)
-    path = f"checkpoints/step_{step}.ckpt"
-    torch.save({
-        "model": model.state_dict(),
-        "optimizer": optimizer.state_dict(),
-        "scheduler": scheduler.state_dict(),
-        "scaler": scaler.state_dict(),
-        "epoch": epoch,
-        "global_step": step,
-    }, path)
-    tqdm.write(f"saved checkpoint: {path}")
-
-
-def load_checkpoint(path, model, optimizer, scheduler, scaler, device):
-    global global_step
-    ckpt = torch.load(path, map_location=device, weights_only=False)
-    model.load_state_dict(ckpt["model"])
-    optimizer.load_state_dict(ckpt["optimizer"])
-    scheduler.load_state_dict(ckpt["scheduler"])
-    scaler.load_state_dict(ckpt["scaler"])
-    global_step = ckpt["global_step"]
-    start_epoch = ckpt["epoch"]
-    print(f"resumed from {path} (epoch {start_epoch}, global_step {global_step})")
-    return start_epoch
-
-
-def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch):
+def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch,cfg):
     global global_step
     model.train()
     pbar = tqdm(data_loader, total=batches_per_epoch)
     losses = []
     optimizer.zero_grad()
-    last_ckpt = global_step // CHECKPOINT_EVERY
-
-    def apply_gradients(group_size):
-        scaler.unscale_(optimizer)
-        if group_size != ACCUMULATION_STEPS:
-            for p in model.parameters():
-                if p.grad is not None:
-                    p.grad.mul_(ACCUMULATION_STEPS / group_size)
-        torch.nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
-        scale_before = scaler.get_scale()
-        scaler.step(optimizer)
-        scaler.update()
-        if scaler.get_scale() >= scale_before:
-            scheduler.step()
-        optimizer.zero_grad()
-
+    last_ckpt = global_step // cfg.CHECKPOINT_EVERY
     accum_count = 0
     for batch in pbar:
         batch = tuple({k: v.to(device) for k, v in d.items()} for d in batch)
@@ -88,11 +50,11 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
             neg_embeddings = model(**batch[2])
             loss = criterion(source_embeddings, pos_embeddings, neg_embeddings)
 
-        scaler.scale(loss / ACCUMULATION_STEPS).backward()
+        scaler.scale(loss / cfg.ACCUMULATION_STEPS).backward()
         accum_count += 1
 
-        if accum_count == ACCUMULATION_STEPS:
-            apply_gradients(accum_count)
+        if accum_count == cfg.ACCUMULATION_STEPS:
+            apply_gradients(model, optimizer, scheduler, scaler, cfg, accum_count)
             accum_count = 0
 
         losses.append(loss.item())
@@ -106,16 +68,17 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
             f"loss - {loss.item():.4f} avg - {sum(losses) / len(losses):.4f} lr - {scheduler.get_last_lr()[0]:.2e}"
         )
 
-        if global_step // CHECKPOINT_EVERY > last_ckpt:
-            last_ckpt = global_step // CHECKPOINT_EVERY
+        if global_step // cfg.CHECKPOINT_EVERY > last_ckpt:
+            last_ckpt = global_step // cfg.CHECKPOINT_EVERY
             save_checkpoint(model, optimizer, scheduler, scaler, epoch, global_step)
 
     if accum_count > 0:
-        apply_gradients(accum_count)
+        apply_gradients(model, optimizer, scheduler, scaler, cfg, accum_count)
 
-def val(model, val_dataloader, criterion, device, epoch):
+
+def val(model, val_dataloader, criterion, device, epoch,cfg):
     model.eval()
-    pbar = tqdm(val_dataloader, total=VAL_SIZE // BATCH_SIZE)
+    pbar = tqdm(val_dataloader, total=cfg.VAL_SIZE // cfg.BATCH_SIZE)
     losses = []
     with torch.no_grad():
         for batch in pbar:
@@ -131,109 +94,68 @@ def val(model, val_dataloader, criterion, device, epoch):
                 f"val loss - {loss.item():.4f} val avg loss - {sum(losses) / len(losses):.4f}"
             )
     wandb.log({
-            "val/avg_loss": sum(losses) / len(losses),
-            "epoch": epoch,
-        }, step=global_step)
-    
-def test(model, test_dataloader, device, path):
-    model.eval()
-    pbar = tqdm(test_dataloader, total=test_dataloader.dataset.size)
-    embeddings_list = []
-    for batch in pbar:
-        inputs, paper_ids = batch[0], batch[1]
-        inputs = {k: v.to(device) for k, v in inputs.items()}
-        with torch.no_grad():
-            embeddings = model(**inputs)
-        embeddings = embeddings.detach().cpu().numpy()
-        for embedding, paper_id in zip(embeddings, paper_ids):
-            embeddings_list.append({"paper_id": paper_id, "embedding": embedding})
-
-        if len(embeddings_list) > 1000:
-            with open(path, 'a') as f:
-                for item in embeddings_list:
-                    f.write(json.dumps({"paper_id": item["paper_id"],
-                                        "embedding": item["embedding"].tolist()}) + "\n")
-            embeddings_list = []
-
-    if embeddings_list:
-        with open(path, 'a') as f:
-            for item in embeddings_list:
-                f.write(json.dumps({"paper_id": item["paper_id"],
-                                    "embedding": item["embedding"].tolist()}) + "\n")
+        "val/avg_loss": sum(losses) / len(losses),
+        "epoch": epoch,
+    }, step=global_step)
 
 
 def run():
+    global global_step
     parser = argparse.ArgumentParser()
+    parser.add_argument("--model", choices=["specter", "specter_bert"], required=False, default="specter")
     parser.add_argument("--resume", default=None, help="path to a checkpoint to resume from")
     args = parser.parse_args()
 
-    assert torch.cuda.is_available()
-    print(f"GPU: {torch.cuda.get_device_name(0)}")
+    cfg = get_config(args.model)
 
-    set_seed(SEED)
-    generator = torch.Generator()
-    generator.manual_seed(SEED)
+    set_seed(cfg.SEED)
+    generator = make_generator(cfg.SEED)
 
-    train_dataset = SemanticScholarDataset(file_path="data/train_converted.pkl", size=TRAIN_SIZE)
-    train_dataloader = DataLoader(dataset=train_dataset, batch_size=BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
+    train_dataset = SemanticScholarDataset(file_path="data/train_converted.pkl", size=cfg.TRAIN_SIZE, model=args.model)
+    train_dataloader = DataLoader(dataset=train_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
 
-    val_dataset = SemanticScholarDataset(file_path="data/val_converted.pkl", size=VAL_SIZE)
-    val_dataloader = DataLoader(dataset=val_dataset, batch_size=BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
-
-    test_dataset = SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test")
-    test_dataloader = DataLoader(dataset=test_dataset, batch_size=1, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
+    val_dataset = SemanticScholarDataset(file_path="data/val_converted.pkl", size=cfg.VAL_SIZE, model=args.model)
+    val_dataloader = DataLoader(dataset=val_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
 
     criterion = TripletLoss()
-    device = "cuda" if torch.cuda.is_available() else "cpu";
-    model = Specter().to(device)
-    no_decay = ["bias", "LayerNorm.weight"]
-    optimizer_grouped_parameters = [
-        {
-            "params": [p for n, p in model.named_parameters() if not any(nd in n for nd in no_decay)],
-            "weight_decay": 0.01,
-        },
-        {
-            "params": [p for n, p in model.named_parameters() if any(nd in n for nd in no_decay)],
-            "weight_decay": 0.0,
-        },
-    ]
-    optimizer = AdamW(optimizer_grouped_parameters, lr=LR, eps=1e-8)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = get_model(args.model).to(device)
+
+    optimizer = build_optimizer(model, lr=cfg.LR)
     scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
 
-    batches_per_epoch = TRAIN_SIZE // BATCH_SIZE
-    total_steps = (batches_per_epoch * EPOCHS) // ACCUMULATION_STEPS
-    warmup_steps = int(WARMUP_FRAC * total_steps)
+    batches_per_epoch = cfg.TRAIN_SIZE // cfg.BATCH_SIZE
+    total_steps = (batches_per_epoch * cfg.EPOCHS) // cfg.ACCUMULATION_STEPS
+    warmup_steps = int(cfg.WARMUP_FRAC * total_steps)
     scheduler = get_linear_schedule_with_warmup(optimizer, warmup_steps, total_steps)
 
     start_epoch = 0
     if args.resume:
-        start_epoch = load_checkpoint(args.resume, model, optimizer, scheduler, scaler, device)
+        start_epoch, _, global_step = load_checkpoint(args.resume, model, optimizer, scheduler, scaler, device)
 
     wandb.init(
-        project="specter",
+        project=cfg.WANDB_PROJECT,
         mode="offline",
         config={
-            "lr": LR,
-            "epochs": EPOCHS,
-            "batch_size": BATCH_SIZE,
-            "accumulation_steps": ACCUMULATION_STEPS,
-            "effective_batch": BATCH_SIZE * ACCUMULATION_STEPS,
-            "grad_clip": GRAD_CLIP,
-            "warmup_frac": WARMUP_FRAC,
+            "model": model.name,
+            "lr": cfg.LR,
+            "epochs": cfg.EPOCHS,
+            "batch_size": cfg.BATCH_SIZE,
+            "accumulation_steps": cfg.ACCUMULATION_STEPS,
+            "effective_batch": cfg.BATCH_SIZE * cfg.ACCUMULATION_STEPS,
+            "grad_clip": cfg.GRAD_CLIP,
+            "warmup_frac": cfg.WARMUP_FRAC,
             "total_steps": total_steps,
             "margin": criterion.margin,
         },
     )
 
-    for epoch in range(start_epoch, EPOCHS):
-        train(model, train_dataloader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch)
-        val(model, val_dataloader, criterion, device, epoch)
+    for epoch in range(start_epoch, cfg.EPOCHS):
+        train(model, train_dataloader, optimizer, scheduler, criterion, scaler, device, epoch, batches_per_epoch,cfg)
+        val(model, val_dataloader, criterion, device, epoch, cfg)
     wandb.finish()
 
-    Path("checkpoints").mkdir(exist_ok=True)
-    torch.save(model.state_dict(), "checkpoints/results.ckpt")
-    test(model, test_dataloader, device, "data/embeddings.jsonl")
-
+    save_checkpoint(model=model, final=True)
 
 if __name__ == "__main__":
     run()
