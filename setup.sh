@@ -34,12 +34,12 @@ fi
 
 if [ ! -s data/train_converted.pkl ]; then
   echo "Converting legacy train dataset to tokenized dictionaries"
-  python3 -m utils.convert_legacy_pkl --input data/train.pkl --output data/train_converted.pkl
+  python3 utils/convert_legacy_pkl.py --input data/train.pkl --output data/train_converted.pkl
 fi
 
 if [ ! -s data/val_converted.pkl ]; then
   echo "Converting legacy val dataset to tokenized dictionaries"
-  python3 -m utils.convert_legacy_pkl --input data/val.pkl --output data/val_converted.pkl
+  python3 utils/convert_legacy_pkl.py --input data/val.pkl --output data/val_converted.pkl
 fi
 
 if [ ! -d data/scidocs ] || [ -z "$(find data/scidocs -mindepth 1 -print -quit)" ]; then
