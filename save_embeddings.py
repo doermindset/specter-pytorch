@@ -17,12 +17,12 @@ from models.specter2 import Specter2
 from models.specter_bert import SpecterBert
 
 
-def load_model(model_name):
+def load_model(model_name, checkpoint_path):
     if model_name == "scibert":
         return SciBert()
 
-    if model_name == "specter":
-        model = Specter()
+    if model_name == "specter" or model_name.startswith("specter_dropout_"):
+        model = Specter(model_name, checkpoint_path)
         checkpoint = torch.load(model.checkpoint_path, map_location="cpu")
         if isinstance(checkpoint, dict) and "model" in checkpoint:
             model.load_state_dict(checkpoint["model"])
@@ -56,32 +56,14 @@ def load_model(model_name):
 
     raise ValueError(f"Unknown model: {model_name}")
 
+
 def get_test_dataset(model_name):
     if model_name == "scicse":
         return SciCSEDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", setup="test")
 
-    return SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test", model=model_name)
+    return SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test",
+                                  model=model_name)
 
-def get_output_path(model_name):
-    if model_name == "scibert":
-        return "data/embeddings/scibert.jsonl"
-
-    if model_name == "specter":
-        return "data/embeddings/specter.jsonl"
-
-    if model_name == "specter_bert":
-        return "data/embeddings/specter_bert.jsonl"
-
-    if model_name == "specter2":
-        return "data/embeddings/specter2.jsonl"
-
-    if model_name == "scincl":
-        return "data/embeddings/scincl.jsonl"
-
-    if model_name == "scicse":
-        return "data/embeddings/scicse.jsonl"
-
-    raise ValueError(f"Unknown model: {model_name}")
 
 def generate_and_save_embeddings(model, test_dataloader, device, path, number_batches):
     model.eval()
@@ -114,24 +96,28 @@ def generate_and_save_embeddings(model, test_dataloader, device, path, number_ba
 
 def run():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl","scicse"], default="specter")
+    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl", "scicse"],
+                        default="specter")
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--output-file", type=str, required=True)
+    parser.add_argument("--checkpoint-path", type=str, default="checkpoints/results.ckpt")
     args = parser.parse_args()
 
     test_dataset = get_test_dataset(args.model)
-    test_dataloader = DataLoader(dataset=test_dataset, batch_size=args.batch_size, num_workers=4, shuffle=False, pin_memory=True)
-    output_path = get_output_path(args.model)
+    test_dataloader = DataLoader(dataset=test_dataset, batch_size=args.batch_size, num_workers=4, shuffle=False,
+                                 pin_memory=True)
+    output_path = args.output_file
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
     if Path(output_path).exists():
         Path(output_path).unlink()
 
-    model = load_model(args.model)
+    model = load_model(args.model, args.checkpoint_path)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = model.to(device)
 
-    number_batches = test_dataloader.dataset.size//args.batch_size if args.model != "scicse" else len(test_dataloader)
+    number_batches = test_dataloader.dataset.size // args.batch_size if args.model != "scicse" else len(test_dataloader)
 
     generate_and_save_embeddings(model, test_dataloader, device, output_path, number_batches)
 

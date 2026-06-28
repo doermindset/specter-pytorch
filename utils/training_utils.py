@@ -5,7 +5,6 @@ import numpy as np
 import torch
 from torch.optim import AdamW
 from tqdm import tqdm
-from transformers import get_linear_schedule_with_warmup
 
 
 def set_seed(seed):
@@ -32,14 +31,6 @@ def build_optimizer(model, lr):
         },
     ]
     return AdamW(optimizer_grouped_parameters, lr=lr, eps=1e-8)
-
-
-def build_scaler(device):
-    return torch.amp.GradScaler("cuda", enabled=device == "cuda")
-
-def build_scheduler(optimizer, total_steps, warmup_frac):
-    warmup_steps = int(warmup_frac * total_steps)
-    return get_linear_schedule_with_warmup(optimizer,warmup_steps,total_steps)
 
 def save_checkpoint(model, optimizer=None, scheduler=None, scaler=None, epoch=None, step=None, next_batch=None, final=False):
     Path("checkpoints").mkdir(exist_ok=True)

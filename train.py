@@ -4,6 +4,7 @@ import torch
 from dotenv import load_dotenv
 from torch.utils.data import DataLoader
 from tqdm import tqdm
+from transformers import get_linear_schedule_with_warmup
 
 import wandb
 from SematicScholarDataset import SemanticScholarDataset
@@ -11,7 +12,7 @@ from config import config_specter, config_specter_bert
 from loss import TripletLoss
 from models.specter import Specter
 from models.specter_bert import SpecterBert
-from utils.training_utils import save_checkpoint, set_seed, load_checkpoint, build_optimizer, build_scaler, build_scheduler, make_generator, apply_gradients
+from utils.training_utils import save_checkpoint, set_seed, load_checkpoint, build_optimizer, make_generator, apply_gradients
 
 load_dotenv()
 
@@ -53,7 +54,7 @@ def train(model, data_loader, optimizer, scheduler, criterion, scaler, device, e
         accum_count += 1
 
         if accum_count == cfg.ACCUMULATION_STEPS:
-            apply_gradients(model,optimizer,scheduler,scaler,cfg,accum_count)
+            apply_gradients(model, optimizer, scheduler, scaler, cfg, accum_count)
             accum_count = 0
 
         losses.append(loss.item())
@@ -121,11 +122,12 @@ def run():
     model = get_model(args.model).to(device)
 
     optimizer = build_optimizer(model, lr=cfg.LR)
-    scaler = build_scaler(device)
+    scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
 
     batches_per_epoch = cfg.TRAIN_SIZE // cfg.BATCH_SIZE
     total_steps = (batches_per_epoch * cfg.EPOCHS) // cfg.ACCUMULATION_STEPS
-    scheduler = build_scheduler(optimizer, total_steps, cfg.WARMUP_FRAC)
+    warmup_steps = int(cfg.WARMUP_FRAC * total_steps)
+    scheduler = get_linear_schedule_with_warmup(optimizer, warmup_steps, total_steps)
 
     start_epoch = 0
     if args.resume:

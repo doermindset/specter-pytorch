@@ -4,13 +4,14 @@ import torch
 from dotenv import load_dotenv
 from torch.utils.data import DataLoader
 from tqdm import tqdm
+from transformers import get_linear_schedule_with_warmup
 
 import wandb
 from SematicScholarDataset import SemanticScholarDataset
 from config import config_specter_dropout
 from loss import SpecterDropoutConsistencyLoss
 from models.specter import Specter
-from utils.training_utils import save_checkpoint, set_seed, load_checkpoint, build_optimizer, build_scaler, build_scheduler, make_generator, apply_gradients
+from utils.training_utils import save_checkpoint, set_seed, load_checkpoint, build_optimizer, make_generator, apply_gradients
 
 load_dotenv()
 
@@ -114,19 +115,21 @@ def run():
 
     criterion = SpecterDropoutConsistencyLoss(margin=cfg.MARGIN, lambda_consistency=cfg.LAMBDA_CONSISTENCY, distance_metric=cfg.DISTANCE_METRIC)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = Specter().to(device)
 
     margin_str = str(cfg.MARGIN).replace(".", "p")
     lambda_str = str(cfg.LAMBDA_CONSISTENCY).replace(".", "p")
-    model.name = f"specter_dropout_{cfg.DISTANCE_METRIC}_m{margin_str}_lc{lambda_str}"
-    model.checkpoint_path = f"checkpoints/results_{model.name}.ckpt"
+    model_name = f"specter_dropout_{cfg.DISTANCE_METRIC}_m{margin_str}_lc{lambda_str}"
+    model_checkpoint_path = f"checkpoints/results_{model_name}.ckpt"
+
+    model = Specter(model_name, model_checkpoint_path).to(device)
 
     optimizer = build_optimizer(model, lr=cfg.LR)
-    scaler = build_scaler(device)
+    scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
 
     batches_per_epoch = cfg.TRAIN_SIZE // cfg.BATCH_SIZE
     total_steps = (batches_per_epoch * cfg.EPOCHS) // cfg.ACCUMULATION_STEPS
-    scheduler = build_scheduler(optimizer, total_steps, cfg.WARMUP_FRAC)
+    warmup_steps = int(cfg.WARMUP_FRAC * total_steps)
+    scheduler = get_linear_schedule_with_warmup(optimizer, warmup_steps, total_steps)
 
     start_epoch = 0
     if args.resume:

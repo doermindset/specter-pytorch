@@ -5,14 +5,15 @@ import torch
 from dotenv import load_dotenv
 from torch.utils.data import DataLoader
 from tqdm import tqdm
+from transformers import get_linear_schedule_with_warmup
 
 import wandb
 from SciCSEDataset import SciCSEDataset
 from config import config_scicse
 from loss import InfoNCELoss
 from models.scicse import SciCSE
-from utils.training_utils import save_checkpoint, make_generator, set_seed, build_optimizer, build_scaler, \
-    load_checkpoint, build_scheduler
+from utils.training_utils import save_checkpoint, make_generator, set_seed, build_optimizer, load_checkpoint, \
+    build_scheduler
 
 load_dotenv()
 
@@ -110,10 +111,11 @@ def run():
     model = SciCSE().to(device)
 
     optimizer = build_optimizer(model, lr=cfg.LR)
-    scaler = build_scaler(device)
+    scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
 
     total_steps = len(train_dataloader) * cfg.EPOCHS
-    scheduler = build_scheduler(optimizer, total_steps, cfg.WARMUP_FRAC)
+    warmup_steps = int(cfg.WARMUP_FRAC * total_steps)
+    scheduler = get_linear_schedule_with_warmup(optimizer, warmup_steps, total_steps)
 
     start_epoch = 0
     start_batch = 0
