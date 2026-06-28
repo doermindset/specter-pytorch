@@ -2,8 +2,8 @@ import argparse
 import pickle
 
 from transformers import AutoTokenizer
+from config.config import MODEL_TOKENIZERS
 
-MODEL_NAME = "allenai/scibert_scivocab_uncased"
 TITLE_FIELDS = {"source_title", "pos_title", "neg_title"}
 
 
@@ -124,11 +124,12 @@ def main():
     ap.add_argument("--input", default="data/train.pkl")
     ap.add_argument("--output", default="data/train_converted.pkl")
     ap.add_argument("--limit", type=int, default=0, help="convert only first N (0 = all)")
-    ap.add_argument("--model", default=MODEL_NAME)
+    ap.add_argument("--model", choices=list(MODEL_TOKENIZERS.keys()), default="specter")
     args = ap.parse_args()
 
-    print(f"loading tokenizer: {args.model}")
-    tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True)
+    tokenizer_name = MODEL_TOKENIZERS[args.model]
+    print(f"loading tokenizer: {tokenizer_name}")
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_name, use_fast=True)
 
     read = written = skipped = 0
     buffer = []
