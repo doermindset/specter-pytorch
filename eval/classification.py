@@ -1,4 +1,13 @@
+# code copied and adapted from Scidocs repo https://github.com/allenai/scidocs/blob/master/scidocs/classification.py
+import argparse
 import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 import pandas as pd
 import numpy as np
 from tqdm import tqdm
@@ -9,7 +18,6 @@ from sklearn.svm import LinearSVC
 
 
 np.random.seed(1)
-
 
 def load_embeddings_from_jsonl(embeddings_path):
     """Load embeddings from a jsonl file.
@@ -118,6 +126,11 @@ def get_X_y_for_classification(embeddings, train_path, val_path, test_path):
 
 
 def run():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--embeddings-path", default="data/embeddings/specter.jsonl")
+    parser.add_argument("--njobs", type=int, default=12)
+    args = parser.parse_args()
+
     data_paths = {
         "train_mag": "data/scidocs/mag/train.csv",
         "val_mag": "data/scidocs/mag/val.csv",
@@ -126,7 +139,7 @@ def run():
         "val_mesh": "data/scidocs/mesh/val.csv",
         "test_mesh": "data/scidocs/mesh/test.csv"
     }
-    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path="data/embeddings_exp.jsonl", n_jobs=12)
+    results = get_mag_mesh_metrics(data_paths=data_paths, embeddings_path=args.embeddings_path, n_jobs=args.njobs)
     print(results)
 
 if __name__ == "__main__":
