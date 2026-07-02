@@ -117,6 +117,8 @@ def run():
     set_seed(cfg.SEED)
     generator = make_generator(cfg.SEED)
 
+    # SemanticScholarDataset is an IterableDataset (no __len__ and __getitem__).
+    # Data is streamed batch by batch because the full dataset does not fit in RAM, so shuffle must be False.
     train_dataset = SemanticScholarDataset(file_path="data/train_converted.pkl", size=cfg.TRAIN_SIZE, model="specter")
     train_dataloader = DataLoader(dataset=train_dataset, batch_size=cfg.BATCH_SIZE, num_workers=4, shuffle=False, pin_memory=True, generator=generator)
 

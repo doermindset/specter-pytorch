@@ -8,8 +8,8 @@ The main workflows are:
 
 - train SPECTER-style triplet models
 - train SciCSE with an InfoNCE objective
-- export paper embeddings for SciDocs then run MAG/MeSH classification
-- run t-SNE, and DBSCAN analysis
+- export paper embeddings for SciDocs, then run MAG/MeSH classification
+- run t-SNE visualization
 
 ## Repository layout
 
@@ -34,7 +34,7 @@ bash setup.sh
 
 Important notes:
 
-- The script assumes Linux with `python3`, and `wget`.
+- The script assumes Linux with `python3` and `wget`.
 - It downloads about 19 GB for the legacy SPECTER train/val pickles.
 - It installs CUDA-oriented packages: PyTorch from the CUDA 12.9 index and `cuml-cu12`.
 - If you do not have an NVIDIA GPU, adjust the PyTorch and cuML install lines in `setup.sh`.
@@ -54,15 +54,15 @@ data/train_converted.pkl
 data/val_converted.pkl
 ```
 
-These are the files used in SPECTER paper for training and validation, but we converted them to plain dicts to avoid the deprecated library `allennlp`.
+These are the files used in the SPECTER paper for training and validation, but we converted them to plain dicts to avoid the deprecated library `allennlp`.
 
-Sample files for training and evaluating specter can be created with:
+Sample files for training and evaluating SPECTER can be created with:
 
 ```bash
 python utils/make_sample_data.py --n 100
 ```
 
-For creating the dataset for SciCSE training run:
+To create the dataset for SciCSE training, run:
 
 ```bash
 python utils/create_scicse_dataset.py --input data/train_converted.pkl --output data/train_scicse.pkl
