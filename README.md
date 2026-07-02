@@ -191,5 +191,5 @@ The table below reports macro-F1 scores on the SciDocs MAG and MeSH classificati
 | SPECTER | ≈110M | 80.51 | 88.28 | **84.40** |
 | SPECTER dropout L2 | ≈110M | 80.66 | 87.32 | 83.99 |
 | SPECTER dropout cosine | ≈110M | 79.46 | 86.55 | 83.01 |
-| SPECTER-BERT | ≈335M | **81.65** | 82.33 | 81.99 |
+| SPECTER-BERT | ≈340M | **81.65** | 82.33 | 81.99 |
 | SciCSE | ≈110M | 81.06 | 82.72 | 81.89 |
