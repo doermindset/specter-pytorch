@@ -1,6 +1,6 @@
 MODEL_PATHS = {
     "scibert": "data/embeddings/labeled/scibert_mag_filtered.jsonl",
-    "specter": "data/embeddings/labeled/vanilla_specter_mag_filtered.jsonl",
+    "specter": "data/embeddings/labeled/specter_mag_filtered.jsonl",
 }
 
 DEFAULT_TSNE_CONFIG = {

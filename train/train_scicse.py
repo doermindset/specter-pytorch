@@ -1,5 +1,11 @@
 import argparse
 import itertools
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import torch
 from dotenv import load_dotenv
@@ -8,12 +14,11 @@ from tqdm import tqdm
 from transformers import get_linear_schedule_with_warmup
 
 import wandb
-from SciCSEDataset import SciCSEDataset
+from datasets.sci_cse_dataset import SciCSEDataset
 from config import config_scicse
-from loss import InfoNCELoss
+from losses.info_nce_loss import InfoNCELoss
 from models.scicse import SciCSE
-from utils.training_utils import save_checkpoint, make_generator, set_seed, build_optimizer, load_checkpoint, \
-    build_scheduler
+from utils.training_utils import save_checkpoint, make_generator, set_seed, build_optimizer, load_checkpoint
 
 load_dotenv()
 

@@ -10,4 +10,4 @@ class Specter(nn.Module):
 
     def forward(self, input_ids, attention_mask):
         x = self.model(input_ids=input_ids, attention_mask=attention_mask)
-        return x.last_hidden_state[:, 0, :]  # final-layer [CLS], matches HuggingFace allenai/specter
+        return x.last_hidden_state[:, 0, :]

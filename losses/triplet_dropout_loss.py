@@ -1,28 +1,5 @@
-import torch
 import torch.nn.functional as F
 from torch import nn
-
-
-class TripletLoss(nn.Module):
-    """
-    Triplet loss: copied and adapted from  https://github.com/allenai/specter/blob/673346f9f76bcf422b38e0d1b448ef4414bcd4df/specter/model.py#L159 without any change
-    """
-    def __init__(self, margin=1.0):
-        """
-        Args:
-            margin: margin (float, optional): Default: `1`.
-            distance: `l2-norm`
-        """
-        super(TripletLoss, self).__init__()
-        self.margin = margin
-
-    def forward(self, query, positive, negative):
-        distance_positive = F.pairwise_distance(query, positive)
-        distance_negative = F.pairwise_distance(query, negative)
-        losses = F.relu(distance_positive - distance_negative + self.margin)
-
-        return losses.mean()
-
 
 class SpecterDropoutConsistencyLoss(nn.Module):
 
@@ -61,18 +38,3 @@ class SpecterDropoutConsistencyLoss(nn.Module):
         losses = triplet_losses + self.lambda_consistency * consistency_losses
 
         return losses.mean()
-
-
-class InfoNCELoss(nn.Module):
-    def __init__(self, temperature=0.05):
-        super().__init__()
-        self.temperature = temperature
-
-    def forward(self, h1, h2):
-        h1 = F.normalize(h1, p=2, dim=-1)
-        h2 = F.normalize(h2, p=2, dim=-1)
-
-        sim_matrix = torch.matmul(h1, h2.T) / self.temperature
-        labels = torch.arange(h1.size(0), device=h1.device)
-        loss = F.cross_entropy(sim_matrix, labels)
-        return loss

@@ -1,6 +1,12 @@
 import argparse
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 import numpy as np
 import pandas as pd
 
@@ -8,7 +14,7 @@ from sklearn.cluster import DBSCAN
 from sklearn.metrics import homogeneity_score, completeness_score, v_measure_score
 from sklearn.neighbors import NearestNeighbors
 
-from tsne import load_embeddings, sample_embeddings, run_tsne_gpu
+from eval.tsne import load_embeddings, sample_embeddings, run_tsne_gpu
 from config.tsne import MODEL_PATHS, DEFAULT_TSNE_CONFIG
 from config.dbscan import DBSCAN_EPS_QUANTILES, DBSCAN_MIN_SAMPLES_VALUES, DBSCAN_OUTPUT_DIR
 

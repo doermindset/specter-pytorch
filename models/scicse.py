@@ -11,6 +11,7 @@ class SciCSE(nn.Module):
 
     def forward(self, input_ids, attention_mask):
         x = self.model(input_ids=input_ids, attention_mask=attention_mask)
+        # behaviour from SimCSE
         if self.training:
             return x.pooler_output
         return x.last_hidden_state[:, 0, :]

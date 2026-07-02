@@ -1,7 +1,7 @@
 from torch import nn
 from transformers import AutoModel
 
-
+# SciNCL: Neighborhood Contrastive Learning for Scientific Document Representations with Citation Embeddings
 class SciNCL(nn.Module):
     def __init__(self):
         super(SciNCL, self).__init__()

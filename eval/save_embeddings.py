@@ -1,13 +1,18 @@
 import argparse
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from SciCSEDataset import SciCSEDataset
-from SematicScholarDataset import SemanticScholarDataset
+from datasets.sci_cse_dataset import SciCSEDataset
+from datasets.semantic_scholar_dataset import SemanticScholarDataset
 from config.config import TEST_SIZE
 from models.scibert import SciBert
 from models.scicse import SciCSE
@@ -60,7 +65,8 @@ def load_model(model_name, checkpoint_path):
 def get_test_dataset(model_name):
     if model_name == "scicse":
         return SciCSEDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", setup="test")
-
+    if model_name.startswith("specter_dropout_"):
+        model_name = "specter"
     return SemanticScholarDataset(file_path="data/scidocs/paper_metadata_mag_mesh.json", size=TEST_SIZE, setup="test",
                                   model=model_name)
 
@@ -96,8 +102,7 @@ def generate_and_save_embeddings(model, test_dataloader, device, path, number_ba
 
 def run():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=["scibert", "specter", "specter_bert", "specter2", "scincl", "scicse"],
-                        default="specter")
+    parser.add_argument("--model", default="specter")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--output-file", type=str, required=True)
     parser.add_argument("--checkpoint-path", type=str, default="checkpoints/results.ckpt")
