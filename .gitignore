@@ -7,3 +7,5 @@ obsolete
 .env
 wandb
 outputs
+papers
+app/cache
